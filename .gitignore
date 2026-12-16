@@ -1,0 +1,19 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+
+# Temporary and log files
+*.log
+*.tmp
+
+# Environment and secret files
+.env
+.env.*
+!.env.example
+
+# Local test outputs
+coverage/
