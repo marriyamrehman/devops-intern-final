@@ -1,0 +1,149 @@
+
+name: DevOps CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+
+  lint:
+    name: Lint Shell Scripts and Dockerfile
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Run ShellCheck
+        run: shellcheck scripts/sysinfo.sh scripts/healthcheck.sh
+
+      - name: Lint Dockerfile with Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: app/Dockerfile
+
+  build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --build-arg BUILD_SHA=${GITHUB_SHA} \
+            -t devops-intern-final:${GITHUB_SHA} \
+            ./app
+
+      - name: Save Docker image
+        run: docker save -o image.tar devops-intern-final:${GITHUB_SHA}
+
+      - name: Upload Docker image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nginx-docker-image
+          path: image.tar
+          retention-days: 1
+
+  test:
+    name: Test Docker Container
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Download Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: nginx-docker-image
+
+      - name: Load Docker image
+        run: docker load -i image.tar
+
+      - name: Start NGINX container
+        run: |
+          docker run -d \
+            --name devops-intern-final \
+            -p 8080:8080 \
+            devops-intern-final:${GITHUB_SHA}
+
+      - name: Wait for application
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null; then
+              echo "Application is ready."
+              exit 0
+            fi
+            echo "Waiting for application..."
+            sleep 2
+          done
+
+          docker logs devops-intern-final
+          echo "Application did not become ready."
+          exit 1
+
+      - name: Run application health check
+        run: ./scripts/healthcheck.sh http://localhost:8080
+
+      - name: Verify Build SHA
+        run: |
+          curl -fsS http://localhost:8080/ | grep -F "${GITHUB_SHA}"
+
+      - name: Display container status
+        if: always()
+        run: docker ps -a
+
+      - name: Clean up container
+        if: always()
+        run: docker rm -f devops-intern-final || true
+
+  publish:
+    name: Publish Image to GHCR
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish Docker image
+        run: |
+          docker build \
+            --build-arg BUILD_SHA=${GITHUB_SHA} \
+            -t ghcr.io/${{ github.repository }}:${GITHUB_SHA} \
+            -t ghcr.io/${{ github.repository }}:latest \
+            ./app
+
+          docker push ghcr.io/${{ github.repository }}:${GITHUB_SHA}
+          docker push ghcr.io/${{ github.repository }}:latest
+
