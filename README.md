@@ -1,17 +1,19 @@
 # DevOps Intern Final Assessment
 
 **Submitted by:** Marriyam Rehman  
-**Submission date:** December 17, 2026
+**Submission date:** December 18, 2026
 
-[![CI Pipeline](https://github.com/marriyamrehman/devops-intern-final/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/marriyamrehman/devops-intern-final/actions/workflows/ci.yml)
+[![CI Pipeline](https://github.com/marriyamrehman/devops-intern-final/actions/workflows/ci.yml/badge.svg)](https://github.com/marriyamrehman/devops-intern-final/actions/workflows/ci.yml)
 
 ## 1. Project Overview
 
 This project implements an end-to-end CI/CD pipeline for a containerized NGINX application.
 
-GitHub Actions performs linting, Docker image building and automated testing. Successful builds pushed to the main branch are published to GitHub Container Registry (GHCR) using both commit SHA and latest tags.
+The pipeline uses GitHub Actions to perform shell-script linting, Dockerfile linting, image building, and automated container testing. When changes are pushed to the `main` branch and all required checks pass, the Docker image is published to GitHub Container Registry (GHCR), tagged with the commit SHA and `latest`.
 
-HashiCorp Nomad deploys the container, Consul performs service health checks, and Promtail collects application logs. Loki stores the logs, while Grafana provides log visualization and querying.
+HashiCorp Nomad is used to deploy the container. Consul performs service health checks, while Promtail collects NGINX logs and sends them to Loki. Grafana provides a visual interface for exploring and querying those logs.
+
+The project demonstrates practical experience with version control, CI/CD automation, containerization, infrastructure deployment, service discovery, and centralized logging.
 
 ## 2. Architecture
 
@@ -43,120 +45,147 @@ flowchart TD
 | ShellCheck | Shell script linting |
 | Hadolint | Dockerfile linting |
 | GitHub Container Registry | Container image storage |
-| HashiCorp Nomad | Container deployment |
+| HashiCorp Nomad | Container orchestration and deployment |
 | Consul | Service discovery and health checks |
 | Promtail | Log collection |
-| Loki | Log aggregation |
-| Grafana | Log visualization |
+| Grafana Loki | Log aggregation |
+| Grafana | Log visualization and exploration |
 
-## 4. Project Structure
+### Tested tool versions
+
+The project was developed and tested using the following versions:
+
+- Docker Engine 29.6.1
+- Nomad v2.1.1
+- Consul v2.1.1
+- ShellCheck 0.11.0
+- Promtail 3.5.0
+- Loki 3.5.1
+- Grafana 12.1.0
+
+## 4. Repository Structure
 
 ```text
 devops-intern-final/
+│
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
+│
 ├── app/
 │   ├── Dockerfile
 │   ├── index.html
 │   └── nginx.conf
+│
 ├── scripts/
-│   ├── sysinfo.sh
-│   └── healthcheck.sh
+│   ├── healthcheck.sh
+│   └── sysinfo.sh
+│
 ├── nomad/
 │   └── nginx-app.nomad.hcl
+│
 ├── monitoring/
 │   ├── docker-compose.yaml
 │   ├── loki-config.yaml
 │   ├── promtail-config.yaml
+│   ├── loki/
+│   │   └── loki-config.yaml
+│   ├── promtail/
+│   │   └── promtail-config.yaml
+│   ├── grafana/
+│   │   └── provisioning/
+│   │       └── datasources/
+│   │           └── loki-datasource.yaml
 │   └── loki_setup.md
+│
 ├── docs/
 │   └── screenshots/
+│       ├── grafana1.jpg
+│       ├── grafana2.jpg
+│       ├── grafana3.jpg
+│       └── grafana404.jpg
+│
 ├── .gitignore
 └── README.md
 ```
 
-## 5. Prerequisites
+## 5. Quick Start: Build and Run the Application
 
-The following software and services are required:
+### Prerequisites
 
-- Ubuntu/Linux environment.
-- Git and GitHub account.
-- Docker Engine and Docker Compose.
-- GitHub Actions enabled for the repository.
-- Nomad agent.
-- Consul agent.
-- ShellCheck.
-- Internet connectivity for downloading container images.
+- Git
+- Docker Engine
+- A Linux environment or equivalent container environment
 
-The project was developed and tested using Docker Engine 29.6.1. Other component versions are identified in their respective configurations where applicable.
-
-## 6. Quick Start
-
-Clone the repository:
+### Clone the repository
 
 ```bash
 git clone git@github.com:marriyamrehman/devops-intern-final.git
 cd devops-intern-final
 ```
 
-Build the Docker image:
+### Build the Docker image
 
 ```bash
-docker build --build-arg BUILD_SHA=local -t devops-intern-final:local ./app
+docker build -t devops-intern-final:local ./app
 ```
 
-Run the container:
+### Run the container
 
 ```bash
-docker run -d --name nginx-demo -p 8080:8080 devops-intern-final:local
+docker run -d --name devops-nginx -p 8080:8080 devops-intern-final:local
 ```
 
-Test the application:
+### Test the application
 
 ```bash
-curl http://localhost:8080/
+curl http://localhost:8080
 ```
 
-Check application health:
+The command returns the NGINX application homepage.
+
+### Test the health endpoint
 
 ```bash
 curl http://localhost:8080/healthz
 ```
 
-Expected health response:
+Observed output:
 
 ```text
 healthy
 ```
 
-Check container status:
+### Check container status
 
 ```bash
 docker ps
 ```
 
-Stop and remove the test container:
+### Stop and remove the container
 
 ```bash
-docker rm -f nginx-demo
+docker rm -f devops-nginx
 ```
 
-## 7. Docker Containerization
+## 6. Docker Image
 
-The application uses the pinned base image:
+The application uses the official unprivileged NGINX Alpine image:
 
-`nginxinc/nginx-unprivileged:1.27-alpine`
+```dockerfile
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+```
 
-Container security and configuration:
+The Dockerfile follows these security and operational practices:
 
-- Runs as non-root user UID 101.
+- Uses a pinned NGINX base image instead of `latest`.
+- Runs the application as non-root user UID 101.
 - Exposes port 8080.
-- Includes a Docker HEALTHCHECK.
-- Provides an application health endpoint at `/healthz`.
-- Uses a BUILD_SHA build argument to identify the image version.
+- Provides a `/healthz` endpoint.
+- Includes a Docker HEALTHCHECK instruction.
+- Accepts a `BUILD_SHA` build argument to identify the source commit.
 
-Build the image:
+### Build command
 
 ```bash
 docker build \
@@ -165,280 +194,420 @@ docker build \
   ./app
 ```
 
-Inspect the image:
+### Run command
 
 ```bash
-docker image inspect devops-intern-final:local \
-  --format '{{.Size}} bytes'
+docker run -d \
+  --name devops-nginx \
+  -p 8080:8080 \
+  devops-intern-final:local
 ```
 
-The tested GHCR image reported a size of approximately 21 MB using Docker image inspection.
+### Verify container health
 
-## 8. Automated CI/CD Pipeline
+```bash
+docker inspect --format='{{.State.Health.Status}}' devops-nginx
+```
 
-The workflow is located at:
+Observed result:
 
-`.github/workflows/ci.yml`
+```text
+healthy
+```
 
-The pipeline is triggered by:
+### Image size
+
+The inspected GHCR image size was:
+
+```text
+20,983,395 bytes
+Approximately 21 MB
+```
+
+This is below the assessment's 60 MB image-size requirement.
+
+## 7. GitHub Actions CI/CD Pipeline
+
+The GitHub Actions workflow is located at:
+
+```text
+.github/workflows/ci.yml
+```
+
+The workflow runs on:
 
 - Pushes to `main`.
-- Pushes to `feature/**` branches.
+- Pushes to branches matching `feature/**`.
 - Pull requests targeting `main`.
 
 ### Pipeline stages
 
-**1. Lint**
+| Stage | Description |
+|---|---|
+| Lint | Runs ShellCheck and Hadolint |
+| Build | Builds the Docker image |
+| Test | Starts the container and verifies the application |
+| Publish | Publishes the image to GHCR after successful checks on `main` |
 
-- ShellCheck validates `sysinfo.sh` and `healthcheck.sh`.
-- Hadolint checks the Dockerfile.
+### Automated checks
 
-**2. Build**
+The lint stage checks the shell scripts and Dockerfile.
 
-- Builds the NGINX Docker image.
-- Passes the GitHub commit SHA as a build argument.
-- Saves the image as a workflow artifact.
+The test stage:
 
-**3. Test**
+- Builds and starts the application container.
+- Checks the `/healthz` endpoint.
+- Runs the health-check script.
+- Verifies the application contains the expected build SHA.
+- Cleans up the test container.
 
-- Loads the built Docker image.
-- Starts the NGINX container.
-- Tests the `/healthz` endpoint.
-- Executes the health-check script.
-- Verifies the BUILD_SHA value.
+### GHCR image publishing
 
-**4. Publish**
-
-When changes are pushed to `main`, the workflow publishes two image tags to GHCR:
+After successful CI checks on the `main` branch, the workflow publishes two image tags:
 
 ```text
-ghcr.io/marriyamrehman/devops-intern-final:<commit-sha>
 ghcr.io/marriyamrehman/devops-intern-final:latest
+ghcr.io/marriyamrehman/devops-intern-final:<commit-sha>
 ```
 
-The publish job uses the GitHub Actions token with package write permission.
+The publishing job uses the minimum required GitHub permissions, including `packages: write`.
 
-## 9. Nomad Deployment
+### Observed CI results
 
-The Nomad job configuration is:
+Main-branch GitHub Actions run: [50099260690](https://github.com/marriyamrehman/devops-intern-final/actions/runs/50099260690)
 
-`nomad/nginx-app.nomad.hcl`
+| Job | Result |
+|---|---|
+| Build Docker Image | Success |
+| Lint Shell Scripts and Dockerfile | Success |
+| Test Docker Container | Success |
+| Publish Image to GHCR | Success |
 
-The job defines:
+Both the `latest` image and the commit-SHA image were successfully pulled from GHCR.
 
-- One NGINX task group.
-- Docker task driver.
-- Dynamic HTTP port mapped to container port 8080.
-- CPU allocation: 100 MHz.
-- Memory allocation: 64 MB.
-- Consul service registration.
-- HTTP health check on `/healthz`.
+### Pull the published image
+
+```bash
+docker pull ghcr.io/marriyamrehman/devops-intern-final:latest
+```
+
+To pull a specific build, use its commit SHA tag:
+
+```bash
+docker pull ghcr.io/marriyamrehman/devops-intern-final:<commit-sha>
+```
+
+## 8. Nomad Deployment
+
+The Nomad job specification is located at:
+
+```text
+nomad/nginx-app.nomad.hcl
+```
+
+The job deploys one NGINX container using the Docker task driver.
+
+### Deployment configuration
+
+| Setting | Configuration |
+|---|---|
+| Job name | devops-nginx |
+| Job type | service |
+| Task driver | Docker |
+| Task count | 1 |
+| CPU | 100 MHz |
+| Memory | 64 MB |
+| Container port | 8080 |
+| Service provider | Consul |
+| Health endpoint | `/healthz` |
+
+The job includes:
+
+- Dynamic port allocation.
+- Consul HTTP health checks.
 - Restart and rescheduling policies.
-- Deployment update strategy with automatic rollback.
+- Rolling update configuration.
+- Automatic rollback when an update is unhealthy.
 
-### Validate the job
+### Validate the Nomad job
+
+Run from the repository root:
 
 ```bash
 sudo nomad job validate nomad/nginx-app.nomad.hcl
 ```
 
-### Select the image version
-
-After the documentation pull request has been merged and the main-branch CI pipeline has successfully published the image, retrieve the main commit SHA:
+### Preview the deployment
 
 ```bash
-git fetch origin main
-IMAGE_TAG=$(git rev-parse origin/main)
-echo "$IMAGE_TAG"
+sudo nomad job plan nomad/nginx-app.nomad.hcl
 ```
 
-### Plan deployment
+### Deploy the application
 
 ```bash
-sudo nomad job plan -var="image_tag=$IMAGE_TAG" nomad/nginx-app.nomad.hcl
+sudo nomad job run -var="image_tag=latest" nomad/nginx-app.nomad.hcl
 ```
 
-### Deploy
-
-```bash
-sudo nomad job run -var="image_tag=$IMAGE_TAG" nomad/nginx-app.nomad.hcl
-```
-
-### Check deployment status
+### Check job status
 
 ```bash
 sudo nomad job status devops-nginx
 ```
 
+### Check allocations
+
+```bash
+sudo nomad job allocs devops-nginx
+```
+
 ### Check Consul health
 
 ```bash
-curl -s http://localhost:8500/v1/health/service/devops-nginx
+consul health checks devops-nginx
 ```
 
-The NGINX service health check uses:
+### Observed deployment result
 
-- Path: `/healthz`
-- Interval: 10 seconds
-- Timeout: 2 seconds
+The deployment was successfully validated and run.
 
-A passing check confirms that the service is responding successfully.
+Observed Nomad status:
 
-## 10. Logging and Monitoring
+```text
+ID                         = devops-nginx
+Status                     = running
+Latest Deployment Status   = successful
+```
 
-The monitoring stack consists of:
+One NGINX allocation was healthy, and the Consul HTTP health check returned:
 
-- Promtail 3.5.0
-- Loki 3.5.1
-- Grafana 12.1.0
+```text
+HTTP GET /healthz
+200 OK
+```
 
-Configuration files:
+## 9. Centralized Logging with Loki and Promtail
+
+The monitoring configuration is located in:
 
 ```text
 monitoring/
-├── docker-compose.yaml
-├── loki-config.yaml
-├── promtail-config.yaml
-└── loki_setup.md
 ```
 
-### Start monitoring
+The monitoring stack uses Docker Compose to run:
+
+- Grafana Loki for log storage and querying.
+- Promtail for collecting NGINX container logs.
+- Grafana for log exploration and visualization.
+
+### Start the monitoring stack
+
+From the repository root:
 
 ```bash
-cd monitoring
-docker compose up -d
+docker compose -f monitoring/docker-compose.yaml up -d
 ```
 
-Check the containers:
+### Check monitoring containers
 
 ```bash
-docker compose ps
+docker compose -f monitoring/docker-compose.yaml ps
 ```
 
-Check Loki readiness:
-
-```bash
-curl http://localhost:3100/ready
-```
-
-Check Grafana:
-
-```bash
-curl http://localhost:3000/api/health
-```
+Grafana, Loki, and Promtail were observed running successfully.
 
 ### Log collection
 
-Promtail reads NGINX logs from the Nomad allocation directory:
-
-`/var/log/nomad/alloc/*/alloc/logs/nginx.stdout.0`
+Promtail reads the NGINX allocation logs from the Nomad allocation log directory and forwards them to Loki.
 
 The configured labels include:
 
-- `job="nomad-nginx"`
-- `service="devops-nginx"`
-- `container="nginx"`
+| Label | Value |
+|---|---|
+| job | nomad-nginx |
+| service | devops-nginx |
+| container | nginx |
 
-### Grafana access
+These labels make it possible to identify and filter the application's logs.
 
-Open Grafana:
+### Verify logs in Loki
 
-`http://localhost:3000`
-
-Select Explore and use Loki as the data source.
-
-### LogQL queries
-
-Display NGINX logs:
+The following LogQL query retrieves NGINX application logs:
 
 ```logql
 {job="nomad-nginx"}
 ```
 
-Display HTTP 404 responses:
+To filter HTTP 404 responses:
 
 ```logql
 {job="nomad-nginx"} |= "404"
 ```
 
-Filter using service and container labels:
+### Test a 404 response
 
-```logql
-{job="nomad-nginx", service="devops-nginx", container="nginx"}
+A deliberate request was made to a nonexistent application path:
+
+```bash
+curl -s -o /dev/null -w "HTTP Status: %{http_code}\n" \
+http://192.168.15.128:22924/assessment-test-not-found
 ```
 
-Further monitoring instructions are available in [monitoring/loki_setup.md](monitoring/loki_setup.md).
+Observed output:
 
-## 11. Verification and Screenshots
+```text
+HTTP Status: 404
+```
 
-The following screenshots document the Grafana monitoring interface and log verification.
+The following LogQL query returned the matching NGINX log entry:
 
-### Grafana monitoring
+```logql
+{job="nomad-nginx"} |= "404"
+```
 
-![Grafana monitoring screenshot 1](docs/screenshots/grafana1.jpg)
+Observed log entry:
 
-![Grafana monitoring screenshot 2](docs/screenshots/grafana2.jpg)
+```text
+GET /assessment-test-not-found HTTP/1.1" 404
+```
 
-![Grafana monitoring screenshot 3](docs/screenshots/grafana3.jpg)
+The range query returned application log entries, including NGINX startup and HTTP request logs. The 404 filter successfully identified the deliberately generated error request.
 
-### HTTP 404 log verification
+### Grafana
 
-![Grafana HTTP 404 log screenshot](docs/screenshots/grafana404.jpg)
+Grafana provides the interface for querying and exploring logs from Loki.
 
-### Tested results
+The Loki data source is configured through:
 
-| Component | Verification |
-|---|---|
-| Docker | Image built and container ran successfully |
-| Application | HTTP 200 response |
-| Health endpoint | `/healthz` returned healthy |
-| GitHub Actions | Lint, build and test jobs passed |
-| GHCR | Image published with SHA and latest tags |
-| Nomad | Deployment successful |
-| Consul | NGINX health check passing |
-| Promtail | Allocation log files discovered |
-| Loki | Logs received and searchable |
-| Grafana | Logs visible through Explore |
+```text
+monitoring/grafana/provisioning/datasources/loki-datasource.yaml
+```
 
-A deliberate request to `/assessment-test-not-found` returned HTTP 404. The corresponding entry was successfully retrieved from Loki using the 404 LogQL filter.
+The Grafana screenshots are included below.
 
-## 12. Troubleshooting
+#### Grafana: Loki data source and log exploration
+
+![Grafana screenshot 1](docs/screenshots/grafana1.jpg)
+
+#### Grafana: NGINX application logs
+
+![Grafana screenshot 2](docs/screenshots/grafana2.jpg)
+
+#### Grafana: Log queries
+
+![Grafana screenshot 3](docs/screenshots/grafana3.jpg)
+
+#### Grafana: HTTP 404 log verification
+
+![Grafana screenshot 4](docs/screenshots/grafana404.jpg)
+
+Additional monitoring instructions and configuration details are available in:
+
+```text
+monitoring/loki_setup.md
+```
+
+## 10. Git Workflow and Release
+
+The project uses feature branches and pull requests to keep development changes separate from the main branch.
+
+The workflow included:
+
+- Creating feature branches.
+- Making incremental commits.
+- Using conventional commit messages.
+- Reviewing and merging pull requests.
+- Running GitHub Actions checks before merging.
+- Creating the `v1.0.0` release tag.
+
+### Example Git commands
+
+```bash
+git checkout -b feature/my-change
+
+git add .
+git commit -m "feat: describe the change"
+
+git push -u origin feature/my-change
+```
+
+Pull requests are created against `main` and merged after the required checks pass.
+
+### Release tag
+
+```text
+v1.0.0
+```
+
+## 11. Troubleshooting
 
 The following issues were encountered and resolved during development.
 
-### 1. Existing Docker container name conflict
+### 1. Docker container name conflict
 
-**Problem:** Docker reported that a container name was already in use when starting another container with the same name.
+**Problem:** Docker reported that a container with the requested name already existed.
 
-**Resolution:** Checked existing containers and removed the conflicting stopped container before running a new test container.
+**Cause:** A previous container was still present.
+
+**Resolution:**
+
+```bash
+docker ps -a
+docker rm -f devops-nginx
+```
+
+The container was then created again.
 
 ### 2. Loki readiness delay
 
 **Problem:** Loki initially reported that the ingester was not ready.
 
-**Resolution:** Waited for the service initialization period and checked the readiness endpoint again.
+**Cause:** Loki needed additional startup time to initialize its components.
+
+**Resolution:** Waited for the service to become ready and checked its status before querying logs.
 
 ### 3. Loki instant query error
 
-**Problem:** Log searches using `/loki/api/v1/query` returned an error stating that log queries are not supported as instant queries.
+**Problem:** A log query sent to the instant-query endpoint returned an error indicating that log queries were not supported as instant queries.
 
-**Resolution:** Changed the endpoint to `/loki/api/v1/query_range` and supplied start and end timestamps.
+**Cause:** LogQL log queries require a range query.
+
+**Resolution:** Used the Loki range-query endpoint and Grafana Explore to retrieve log entries.
 
 ### 4. Promtail configuration update
 
-**Problem:** The Promtail configuration initially did not expose all required labels.
+**Problem:** Promtail did not initially collect the expected NGINX logs after configuration changes.
 
-**Resolution:** Updated the configuration with `job`, `service`, and `container` labels, corrected the mounted configuration paths, and recreated the Promtail container.
+**Cause:** The log path and label configuration needed to match the Nomad allocation log structure.
 
-## 13. Known Limitations
+**Resolution:** Verified the allocation log files, corrected the Promtail configuration, and restarted the monitoring stack.
 
-- The monitoring stack uses local filesystem storage for Loki.
-- The Nomad and Consul setup is a single-node development environment.
-- Grafana uses basic local administrator credentials and should be secured before production deployment.
-- The project is designed as an internship assessment and is not a production high-availability architecture.
+## 12. Known Limitations and Future Improvements
 
-## 14. Conclusion
+This project was developed as an internship assessment and uses a local development environment.
 
-This project demonstrates an end-to-end DevOps workflow covering containerization, automated CI/CD, image publishing, orchestration, service health monitoring, and centralized log management.
+Current limitations include:
 
-It integrates GitHub Actions, Docker, GHCR, Nomad, Consul, Promtail, Loki, and Grafana into one working project.
+- Nomad and Consul are configured for a single-node development environment.
+- Loki uses local storage rather than production-grade distributed storage.
+- Grafana uses basic development-environment authentication settings.
+- The monitoring setup does not include production alerting or long-term retention management.
+- The deployment has not been tested in a multi-node production environment.
+
+### Improvements with more development time
+
+- Deploy Nomad and Consul across multiple nodes for high availability.
+- Configure TLS, ACLs, and secure secret management.
+- Use persistent object storage, retention policies, and backups for Loki.
+- Strengthen Grafana authentication and access controls.
+- Update GitHub Actions dependencies to versions compatible with Node.js 24.
+- Add more automated integration and deployment tests.
+- Introduce monitoring alerts for application failures and resource usage.
+
+## 13. Conclusion
+
+This project demonstrates an end-to-end DevOps workflow, starting with application source code in GitHub and progressing through automated CI, Docker image creation, GHCR publishing, Nomad deployment, Consul health checks, and centralized logging with Promtail, Loki, and Grafana.
+
+The assessment provided practical experience in integrating development, automation, deployment, and monitoring tools into a working pipeline.
+
+**Repository:** https://github.com/marriyamrehman/devops-intern-final
