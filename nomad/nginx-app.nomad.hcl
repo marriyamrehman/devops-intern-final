@@ -1,15 +1,14 @@
 
 variable "image_tag" {
-  type    = string
-  default = "latest"
+  type = string
 }
-
 job "devops-nginx" {
   datacenters = ["dc1"]
   type        = "service"
 
   group "nginx" {
-    count = 1
+    count          = 1
+    shutdown_delay = "30s"
 
     network {
       port "http" {
@@ -49,10 +48,10 @@ job "devops-nginx" {
     }
 
     update {
-      max_parallel      = 1
-      min_healthy_time  = "10s"
-      healthy_deadline  = "2m"
-      auto_revert       = true
+      max_parallel     = 1
+      min_healthy_time = "10s"
+      healthy_deadline = "2m"
+      auto_revert      = true
     }
 
     task "nginx" {
