@@ -223,11 +223,11 @@ Checks whether the application is reachable and returns HTTP 200. It accepts an 
 
 Run against the deployed application:
 
-    ./scripts/healthcheck.sh http://192.168.15.128:26527
+    ./scripts/healthcheck.sh http://192.168.15.128:29616
 
 Observed output:
 
-    Checking application: http://192.168.15.128:26527
+    Checking application: http://192.168.15.128:29616
     SUCCESS: Application returned HTTP 200.
 
 The script exits successfully for HTTP 200 and reports an error if the application is unreachable or returns another status.
@@ -567,7 +567,7 @@ A deliberate request was made to a nonexistent application path:
 
 ```bash
 curl -s -o /dev/null -w "HTTP Status: %{http_code}\n" \
-http://192.168.15.128:26527/assessment-test-not-found
+http://192.168.15.128:29616/assessment-test-not-found
 ```
 
 Observed output:
@@ -728,3 +728,21 @@ This project demonstrates an end-to-end DevOps workflow, starting with applicati
 The assessment provided practical experience in integrating development, automation, deployment, and monitoring tools into a working pipeline.
 
 **Repository:** https://github.com/marriyamrehman/devops-intern-final
+
+### Final deployment verification — v1.0.1
+
+The successfully published and deployed Docker image used commit SHA:
+
+`9dbfd1a74e97d7db8de644aaed93f9b9c84c5397`
+
+- Image digest: `sha256:0ed9fdd855be072a82b938dc211877b044318754cd8d239071643c349c996cbc`
+- Nomad deployment ID: `ba62e422`
+- Running allocation: `305c6dbc`
+- Nomad status: running
+- Healthy allocations: 1
+- Unhealthy allocations: 0
+- Consul health check: passing
+- Application health endpoint: HTTP 200
+- Application service port: `29616`
+
+The image was deployed using its immutable commit SHA rather than the `latest` tag.
