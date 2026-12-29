@@ -116,7 +116,7 @@ jobs:
         run: docker rm -f devops-intern-final || true
 
   publish:
-    name: Publish Image to GHCR
+    name: Publish Tested Image to GHCR
     runs-on: ubuntu-latest
     needs: [lint, test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -126,8 +126,13 @@ jobs:
       packages: write
 
     steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
+      - name: Download tested Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: nginx-docker-image
+
+      - name: Load tested Docker image
+        run: docker load -i image.tar
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -136,14 +141,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish Docker image
+      - name: Tag tested image for GHCR
         run: |
-          docker build \
-            --build-arg BUILD_SHA=${GITHUB_SHA} \
-            -t ghcr.io/${{ github.repository }}:${GITHUB_SHA} \
-            -t ghcr.io/${{ github.repository }}:latest \
-            ./app
+          docker tag \
+            devops-intern-final:${GITHUB_SHA} \
+            ghcr.io/${{ github.repository }}:${GITHUB_SHA}
 
+      - name: Push commit SHA image
+        run: |
           docker push ghcr.io/${{ github.repository }}:${GITHUB_SHA}
-          docker push ghcr.io/${{ github.repository }}:latest
-
