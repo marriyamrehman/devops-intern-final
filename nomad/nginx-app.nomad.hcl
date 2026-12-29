@@ -7,7 +7,8 @@ job "devops-nginx" {
   type        = "service"
 
   group "nginx" {
-    count = 1
+    count          = 1
+    shutdown_delay = "30s"
 
     network {
       port "http" {
