@@ -1,3 +1,4 @@
+
 # DevOps Intern Final Assessment
 
 **Submitted by:** Marriyam Rehman  
@@ -9,11 +10,22 @@
 
 This project implements an end-to-end CI/CD pipeline for a containerized NGINX application.
 
-The pipeline uses GitHub Actions to perform shell-script linting, Dockerfile linting, image building, and automated container testing. When changes are pushed to the `main` branch and all required checks pass, the Docker image is published to GitHub Container Registry (GHCR), tagged with the commit SHA and `latest`.
+The pipeline uses GitHub Actions to perform shell-script linting, Dockerfile linting, Docker image building, and automated container testing.
 
-HashiCorp Nomad is used to deploy the container. Consul performs service health checks, while Promtail collects NGINX logs and sends them to Loki. Grafana provides a visual interface for exploring and querying those logs.
+When changes are pushed to the `main` branch and all required checks pass, the tested Docker image is published to GitHub Container Registry (GHCR). The image is tagged with its full Git commit SHA, allowing each published build to be identified and deployed consistently.
 
-The project demonstrates practical experience with version control, CI/CD automation, containerization, infrastructure deployment, service discovery, and centralized logging.
+HashiCorp Nomad is used to deploy and manage the container. Consul provides service discovery and health checks. Promtail collects NGINX container logs and forwards them to Loki for centralized logging. Grafana provides a visual interface for exploring and querying those logs.
+
+The project demonstrates practical experience with:
+
+- Git and GitHub version control.
+- GitHub Actions CI/CD automation.
+- Docker containerization.
+- HashiCorp Nomad job deployment.
+- Consul service discovery and health monitoring.
+- Promtail and Loki centralized logging.
+- Grafana log visualization and querying.
+- Linux shell scripting and automation.
 
 ## 2. Architecture
 
@@ -109,9 +121,12 @@ devops-intern-final/
 └── README.md
 ```
 
+
 ## 5. Quick Start: Build and Run the Application
 
 ### Prerequisites
+
+The following tools are required:
 
 - Git
 - Docker Engine
@@ -119,12 +134,16 @@ devops-intern-final/
 
 ### Clone the repository
 
+Clone the repository using HTTPS:
+
 ```bash
-git clone git@github.com:marriyamrehman/devops-intern-final.git
+git clone https://github.com/marriyamrehman/devops-intern-final.git
 cd devops-intern-final
 ```
 
 ### Build the Docker image
+
+Build the application image locally:
 
 ```bash
 docker build -t devops-intern-final:local ./app
@@ -132,11 +151,15 @@ docker build -t devops-intern-final:local ./app
 
 ### Run the container
 
+Start the NGINX application container:
+
 ```bash
 docker run -d --name devops-nginx -p 8080:8080 devops-intern-final:local
 ```
 
 ### Test the application
+
+Access the application homepage:
 
 ```bash
 curl http://localhost:8080
@@ -146,11 +169,13 @@ The command returns the NGINX application homepage.
 
 ### Test the health endpoint
 
+Check the application's health endpoint:
+
 ```bash
 curl http://localhost:8080/healthz
 ```
 
-Observed output:
+Expected output:
 
 ```text
 healthy
@@ -158,15 +183,54 @@ healthy
 
 ### Check container status
 
+Verify that the container is running:
+
 ```bash
 docker ps
 ```
 
 ### Stop and remove the container
 
+Stop and remove the application container:
+
 ```bash
 docker rm -f devops-nginx
 ```
+
+
+## Shell Scripts
+
+The project includes two Bash scripts.
+
+### 1. System information script
+
+File: `scripts/sysinfo.sh`
+
+Displays the current user, hostname, kernel version, date, disk usage, memory usage, and Docker daemon status.
+
+Run:
+
+```bash
+./scripts/sysinfo.sh
+
+```
+
+### 2. Application health-check script
+
+File: `scripts/healthcheck.sh`
+
+Checks whether the application is reachable and returns HTTP 200. It accepts an optional target URL. The default is `http://localhost:8080`.
+
+Run against the deployed application:
+
+    ./scripts/healthcheck.sh http://192.168.15.128:26527
+
+Observed output:
+
+    Checking application: http://192.168.15.128:26527
+    SUCCESS: Application returned HTTP 200.
+
+The script exits successfully for HTTP 200 and reports an error if the application is unreachable or returns another status.
 
 ## 6. Docker Image
 
@@ -245,58 +309,67 @@ The workflow runs on:
 | Stage | Description |
 |---|---|
 | Lint | Runs ShellCheck and Hadolint |
-| Build | Builds the Docker image |
-| Test | Starts the container and verifies the application |
-| Publish | Publishes the image to GHCR after successful checks on `main` |
+| Build | Builds the Docker image using the commit SHA |
+| Test | Loads and tests the built Docker image |
+| Publish | Publishes the tested image to GHCR after successful checks on `main` |
 
 ### Automated checks
 
 The lint stage checks the shell scripts and Dockerfile.
 
-The test stage:
+The build stage:
 
-- Builds and starts the application container.
+- Builds the NGINX Docker image.
+- Injects the Git commit SHA using the `BUILD_SHA` build argument.
+- Tags the image with the full commit SHA.
+- Saves the image as a workflow artifact.
+
+The test stage downloads and loads that image artifact. It then:
+
+- Starts the application container.
 - Checks the `/healthz` endpoint.
 - Runs the health-check script.
-- Verifies the application contains the expected build SHA.
-- Cleans up the test container.
+- Verifies that the application contains the expected build SHA.
+- Removes the test container.
 
 ### GHCR image publishing
 
-After successful CI checks on the `main` branch, the workflow publishes two image tags:
+The publishing job runs only after successful checks on pushes to `main`.
+
+It downloads the same Docker image artifact that was built and tested. It does not rebuild the image.
+
+The image is published to GitHub Container Registry using its full commit SHA:
 
 ```text
-ghcr.io/marriyamrehman/devops-intern-final:latest
 ghcr.io/marriyamrehman/devops-intern-final:<commit-sha>
 ```
+
+The workflow does not publish a `latest` tag.
 
 The publishing job uses the minimum required GitHub permissions, including `packages: write`.
 
 ### Observed CI results
 
-Main-branch GitHub Actions run: [50099260690](https://github.com/marriyamrehman/devops-intern-final/actions/runs/50099260690)
+The reviewer-feedback feature branch and pull request checks completed successfully:
 
-| Job | Result |
-|---|---|
-| Build Docker Image | Success |
-| Lint Shell Scripts and Dockerfile | Success |
-| Test Docker Container | Success |
-| Publish Image to GHCR | Success |
+| Check result | Count |
+|---|---:|
+| Successful | 6 |
+| Failed | 0 |
+| Cancelled | 0 |
+| Skipped | 2 |
 
-Both the `latest` image and the commit-SHA image were successfully pulled from GHCR.
+The two skipped jobs are expected because GHCR publishing is restricted to successful pushes to `main`.
 
 ### Pull the published image
 
-```bash
-docker pull ghcr.io/marriyamrehman/devops-intern-final:latest
-```
-
-To pull a specific build, use its commit SHA tag:
+After merging into `main` and confirming that the publishing job succeeds, pull the image using its actual commit SHA:
 
 ```bash
-docker pull ghcr.io/marriyamrehman/devops-intern-final:<commit-sha>
+docker pull ghcr.io/marriyamrehman/devops-intern-final:ACTUAL_COMMIT_SHA
 ```
 
+Replace `ACTUAL_COMMIT_SHA` with the full published commit SHA.
 ## 8. Nomad Deployment
 
 The Nomad job specification is located at:
@@ -306,6 +379,30 @@ nomad/nginx-app.nomad.hcl
 ```
 
 The job deploys one NGINX container using the Docker task driver.
+
+### Start Nomad and Consul services
+
+Nomad uses Consul for service discovery and health checks. Start Consul before Nomad.
+
+Start Consul:
+
+    sudo systemctl start consul
+    sudo systemctl is-active consul
+
+Start Nomad:
+
+    sudo systemctl start nomad
+    sudo systemctl is-active nomad
+
+Both services should report `active`.
+
+Verify Nomad:
+
+    nomad status
+
+Verify Consul membership:
+
+    consul members
 
 ### Deployment configuration
 
@@ -334,19 +431,19 @@ The job includes:
 Run from the repository root:
 
 ```bash
-sudo nomad job validate nomad/nginx-app.nomad.hcl
+nomad job validate -var="image_tag=ACTUAL_COMMIT_SHA" nomad/nginx-app.nomad.hcl
 ```
 
 ### Preview the deployment
 
 ```bash
-sudo nomad job plan nomad/nginx-app.nomad.hcl
+nomad job plan -var="image_tag=ACTUAL_COMMIT_SHA" nomad/nginx-app.nomad.hcl
 ```
 
 ### Deploy the application
 
 ```bash
-sudo nomad job run -var="image_tag=latest" nomad/nginx-app.nomad.hcl
+nomad job run -var="image_tag=ACTUAL_COMMIT_SHA" nomad/nginx-app.nomad.hcl
 ```
 
 ### Check job status
@@ -364,7 +461,7 @@ sudo nomad job allocs devops-nginx
 ### Check Consul health
 
 ```bash
-consul health checks devops-nginx
+curl -sS "http://127.0.0.1:8500/v1/health/service/devops-nginx?passing" | python3 -m json.tool
 ```
 
 ### Observed deployment result
@@ -399,6 +496,26 @@ The monitoring stack uses Docker Compose to run:
 - Grafana Loki for log storage and querying.
 - Promtail for collecting NGINX container logs.
 - Grafana for log exploration and visualization.
+
+### Promtail prerequisites
+
+Before starting the monitoring stack:
+
+1. Ensure Docker, Consul, and Nomad are running.
+2. Ensure the NGINX application is deployed through Nomad.
+3. Confirm that Nomad has created an allocation log directory under:
+
+       /opt/nomad/data/alloc/
+
+Promtail is configured to read NGINX allocation logs from this directory. The directory is mounted read-only inside the Promtail container at `/var/log/nomad/alloc`.
+
+Promtail runs as root (`0:0`) in the Docker Compose configuration so it can read the Nomad allocation logs.
+
+Promtail forwards collected logs to Loki using the following endpoint:
+
+    http://loki:3100/loki/api/v1/push
+
+Start Loki before relying on Promtail log delivery. Allow Loki time to become ready before checking for incoming logs.
 
 ### Start the monitoring stack
 
@@ -450,7 +567,7 @@ A deliberate request was made to a nonexistent application path:
 
 ```bash
 curl -s -o /dev/null -w "HTTP Status: %{http_code}\n" \
-http://192.168.15.128:22924/assessment-test-not-found
+http://192.168.15.128:26527/assessment-test-not-found
 ```
 
 Observed output:
@@ -518,7 +635,7 @@ The workflow included:
 - Using conventional commit messages.
 - Reviewing and merging pull requests.
 - Running GitHub Actions checks before merging.
-- Creating the `v1.0.0` release tag.
+- Creating the `v1.0.1` release tag.
 
 ### Example Git commands
 
@@ -536,7 +653,7 @@ Pull requests are created against `main` and merged after the required checks pa
 ### Release tag
 
 ```text
-v1.0.0
+v1.0.1
 ```
 
 ## 11. Troubleshooting
